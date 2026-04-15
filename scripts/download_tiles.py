@@ -19,7 +19,7 @@ def _get_elevation(lon, lat, key):
         }
     )
     if not res.ok:
-        raise RuntimeError(f"response not ok: {response.status_code}, {response.text}")
+        raise RuntimeError(f"response not ok: {res.status_code}")
     data = res.json()
     if not data["status"] == "OK" or "results" not in data:
         raise RuntimeError(f"status not ok: {data['status']}, {data}")
@@ -48,6 +48,17 @@ if __name__ == "__main__":
         print("Must provide two coordinates: -c <longitude> <latitude>")
         sys.exit(-1)
 
+    lon, lat = args.coords
+    if not (-180 <= lon <= 180):
+        print(f"Longitude must be between -180 and 180, got {lon}")
+        sys.exit(-1)
+    if not (-90 <= lat <= 90):
+        print(f"Latitude must be between -90 and 90, got {lat}")
+        sys.exit(-1)
+    if args.radius <= 0:
+        print(f"Radius must be positive, got {args.radius}")
+        sys.exit(-1)
+
     print("Querying elevation...")
     elevation = _get_elevation(*args.coords, args.api_key)
 
@@ -62,5 +73,9 @@ if __name__ == "__main__":
     outdir.mkdir(parents=True, exist_ok=True)
     print("Downloading tiles...")
     for i, t in tqdm(enumerate(tiles), total=len(tiles)):
-        with open(outdir / Path(f"{t.basename}.glb"), "wb") as f:
+        out_file = (outdir / Path(f"{t.basename}.glb")).resolve()
+        if not str(out_file).startswith(str(outdir.resolve())):
+            print(f"Skipping tile with suspicious path: {t.basename}")
+            continue
+        with open(out_file, "wb") as f:
             f.write(t.data)

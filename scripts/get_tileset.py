@@ -105,6 +105,13 @@ from src.wgs84 import cartesian_from_degrees
 from scripts.download_tiles import _get_elevation
 
 def download_tileset(lon,lat,radius,api_key,output_path='result',thread_count=30):
+    if not (-180 <= lon <= 180):
+        raise ValueError(f"Longitude must be between -180 and 180, got {lon}")
+    if not (-90 <= lat <= 90):
+        raise ValueError(f"Latitude must be between -90 and 90, got {lat}")
+    if radius <= 0:
+        raise ValueError(f"Radius must be positive, got {radius}")
+    thread_count = max(1, min(thread_count, 64))
     print('Searching tileset...')
     elevation = _get_elevation(lon,lat ,api_key)
     from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -125,7 +132,10 @@ def download_tileset(lon,lat,radius,api_key,output_path='result',thread_count=30
     @retry(stop=stop_after_attempt(3), wait=wait_fixed(2))
     def download_tile(tile, index):
         data = tile.data
-        with open(outdir / Path(f"{tile.basename}.glb"), "wb") as f:
+        out_file = (outdir / Path(f"{tile.basename}.glb")).resolve()
+        if not str(out_file).startswith(str(outdir.resolve())):
+            return index, False
+        with open(out_file, "wb") as f:
             f.write(data)
         return index, True
 
@@ -173,6 +183,7 @@ def download_tileset(lon,lat,radius,api_key,output_path='result',thread_count=30
             'version':'1.0'},
     }
     tileset['root']['boundingVolume']['box'] = tileset['root']['children'][0]['boundingVolume']['box']
-    json.dump(tileset, open(f'{output_path}/tileset.json', 'w'))
+    with open(f'{output_path}/tileset.json', 'w') as f:
+        json.dump(tileset, f)
     print('tileset.json saved')
     print('All done! Saved to',output_path)
